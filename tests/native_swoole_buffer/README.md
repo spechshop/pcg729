@@ -58,3 +58,12 @@ da recepção UDP, além de builds ZTS com objetos independentes por request,
 ASan/UBSan, carregamento estático/compartilhado e shutdown. Os casos não provam
 a ausência de alocações por instrumentação; esse caminho foi revisado apenas
 estaticamente. Consulte [o contrato público](../../docs/swoole-buffer-c-api.md).
+
+## Temporizador da psampler no reactor
+
+O PHPT `psampler_timerfd_reactor.phpt` usa o PHP Linux de 64 bits com
+`MonotonicTimerFd` e `recvfromInto` compilados. Ele usa UDP de loopback e
+verifica os bytes recebidos antes e depois da expiração do timer registrada
+no reactor. Pode ser executado com o `run-tests.php` do PHP e o binário
+estático, sem compilar `swoole_buffer_test`. Para validar um build com o
+temporizador, confirme que o runner registrou `PASS`.
