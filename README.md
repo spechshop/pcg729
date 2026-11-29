@@ -23,17 +23,26 @@ As dependências do projeto são gerenciadas pelo Composer incluído em `bin/com
 
 ## Instalar ou atualizar o PHP do ambiente
 
-Para baixar a versão pública estável mais recente e instalar ou atualizar o PHP de forma interativa:
+A [release v1.1.9](https://github.com/spechshop/pcg729/releases/tag/v1.1.9) distribui o `buildroot/bin/php` como um executável estático para Linux x86-64, com PHP 8.5.12 CLI ZTS, Swoole 6.3.0RC1 e psampler 0.8.0. Inclui `MonotonicTimerFd` e a integração com o reactor do Swoole para recepção UDP nativa.
+
+Para instalar ou atualizar para a última release estável sem abrir o menu, execute o comando abaixo.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/spechshop/pcg729/refs/heads/fix-files/bin/update-php | bash
+curl -fsSL https://raw.githubusercontent.com/spechshop/pcg729/fix-files/bin/update-php | bash -s -- --auto
 ```
 
-O instalador detecta o binário retornado por `command -v php`, identifica se o ambiente atual usa ZTS ou NTS e mostra um menu navegável com as setas ↑/↓ e Enter.
+O script atualiza o PHP encontrado no `PATH`, seguindo links simbólicos até o executável, ou instala em `/usr/local/bin/php` se ainda não houver PHP. O modo `--auto` seleciona pela arquitetura e mantém a variante ZTS ou NTS do destino. Para uma primeira instalação, seleciona ZTS. A v1.1.9 oferece a variante ZTS para x86-64.
 
-Se não houver PHP no `PATH`, o mesmo comando instala em `/usr/local/bin/php`. Nesse caso, é necessário ter Python 3 para consultar os dados da release. O script requer Bash, `curl`, `sha256sum` e `install` (GNU coreutils); usa `sudo` quando precisa de permissão para gravar no destino. Certifique-se de que `/usr/local/bin` esteja no `PATH` após a instalação.
+Para instalar em um caminho separado, por exemplo quando o PHP do sistema é NTS, use `--dest`.
 
-Todos os arquivos instaláveis disponíveis na última release pública estável são exibidos no menu, preservando variantes antigas e builds com extensões adicionais. Arquivos de checksum e assinatura são ignorados. Quando o GitHub publica o digest SHA-256 do asset, o instalador valida a integridade antes de instalar o binário.
+```bash
+curl -fsSL https://raw.githubusercontent.com/spechshop/pcg729/fix-files/bin/update-php | bash -s -- --auto --dest "$HOME/.local/bin/pcg729-php"
+"$HOME/.local/bin/pcg729-php" -v
+```
+
+Execute o script sem `--auto` para escolher a variante manualmente com as setas e Enter. O menu exibe os executáveis da última release estável. O modo automático exige o SHA-256 publicado pelo GitHub, verifica o arquivo antes de executá-lo e evita baixar novamente um binário já instalado com o mesmo checksum.
+
+O instalador requer Linux, Bash, `curl` e GNU coreutils, além de Python 3 quando não há PHP disponível para ler os dados da release. Usa `sudo` se o diretório de destino exigir permissão de escrita.
 
 ## Exemplo de compilação
 
@@ -46,7 +55,7 @@ bin/setup-runtime
 bin/php bin/composer install
 bin/php bin/spc download -A --shallow-clone --debug
 bin/php bin/spc doctor --auto-fix
-bin/php bin/spc build --build-cli "bcg729,psampler" --debug
+bin/php bin/spc build --build-cli "bcg729,psampler" --enable-zts --debug
 buildroot/bin/php -v
 ```
 
