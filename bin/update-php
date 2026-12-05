@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 REPO="spechshop/pcg729"
-API_URL="https://api.github.com/repos/$REPO/releases/latest"
+API_URL="https://api.github.com/repos/$REPO/releases"
 
 die() {
     printf '\nErro: %s\n' "$1" >&2
@@ -12,17 +12,25 @@ die() {
 
 show_usage() {
     printf '%s\n' \
-        'Uso: update-php [--auto] [--dest CAMINHO]' \
-        '  --auto          Escolhe a variante compatível sem abrir o menu.' \
+        'Uso: update-php [--auto] [--tag TAG] [--dest CAMINHO]' \
+        'Sem opções, abre o menu de releases estáveis e pré-releases.' \
+        '  --auto          Instala a variante compatível sem abrir o menu (Latest por padrão).' \
+        '  --tag TAG       Seleciona uma release pela tag, inclusive pré-releases.' \
         '  --dest CAMINHO  Define o destino do executável PHP.' \
         '  --help          Mostra esta ajuda.'
 }
 
 automatic=false
 destination=""
+requested_tag=""
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --auto) automatic=true ;;
+        --tag)
+            [ "$#" -ge 2 ] && [ -n "$2" ] && [[ "$2" != -* ]] || die "informe a tag após --tag."
+            requested_tag="$2"
+            shift
+            ;;
         --dest)
             [ "$#" -ge 2 ] && [ -n "$2" ] && [[ "$2" != --* ]] || die "informe o caminho após --dest."
             destination="$2"
@@ -54,24 +62,41 @@ elif [ -z "$PHP_COMMAND" ]; then
     command -v python3 >/dev/null 2>&1 || die "instale Python 3 para consultar as releases quando não há PHP disponível."
 fi
 
-parse_release() {
+parse_releases() {
     if [ -n "$PHP_COMMAND" ]; then
         "$PHP_COMMAND" -n -r '
-            $data = json_decode(stream_get_contents(STDIN), true);
-            if (!is_array($data) || !isset($data["assets"]) || !is_array($data["assets"])) {
+            $data = json_decode(stream_get_contents(STDIN));
+            $clean = static fn($value) => preg_replace("/[\\x00-\\x1f\\x7f]/", " ", (string) $value);
+            if ($argv[1] === "catalog") {
+                if (!is_array($data)) {
+                    exit(1);
+                }
+                echo count($data), "\n";
+                foreach ($data as $release) {
+                    $tag = (string) ($release->tag_name ?? "");
+                    if ($tag === "" || !empty($release->draft) || empty($release->assets)) {
+                        continue;
+                    }
+                    echo $clean($tag), "\t",
+                        !empty($release->prerelease) ? "Pré-release" : "Estável", "\t",
+                        $clean($release->name ?? ""), "\n";
+                }
+                exit;
+            }
+            $tag = (string) ($data->tag_name ?? "");
+            if ($tag === "" || !is_array($data->assets ?? null)) {
                 exit(1);
             }
-            $clean = static fn($value) => str_replace(["\t", "\r", "\n"], " ", (string) $value);
-            echo $clean($data["tag_name"] ?? ""), "\n";
-            foreach ($data["assets"] as $asset) {
-                $name = (string) ($asset["name"] ?? "");
-                $url = (string) ($asset["browser_download_url"] ?? "");
+            echo $clean($tag), "\n";
+            foreach ($data->assets as $asset) {
+                $name = (string) ($asset->name ?? "");
+                $url = (string) ($asset->browser_download_url ?? "");
                 if ($name === "" || $url === "") {
                     continue;
                 }
-                echo $clean($name), "\t", $clean($url), "\t", $clean($asset["digest"] ?? ""), "\n";
+                echo $clean($name), "\t", $clean($url), "\t", $clean($asset->digest ?? ""), "\n";
             }
-        '
+        ' -- "$1"
     else
         python3 -c '
 import json
@@ -79,45 +104,109 @@ import re
 import sys
 
 data = json.load(sys.stdin)
-if not isinstance(data, dict) or not isinstance(data.get("assets"), list):
-    sys.exit(1)
+
 def clean(value):
-    return re.sub(r"[\t\r\n]", " ", str(value or ""))
-print(clean(data.get("tag_name")))
+    return re.sub(r"[\x00-\x1f\x7f]", " ", str(value or ""))
+
+if sys.argv[1] == "catalog":
+    if not isinstance(data, list):
+        sys.exit(1)
+    print(len(data))
+    for release in data:
+        if not release.get("tag_name") or release.get("draft") or not release.get("assets"):
+            continue
+        channel = "Pré-release" if release.get("prerelease") else "Estável"
+        print("\t".join((clean(release["tag_name"]), channel, clean(release.get("name")))))
+    sys.exit(0)
+
+if not isinstance(data, dict) or not data.get("tag_name") or not isinstance(data.get("assets"), list):
+    sys.exit(1)
+print(clean(data["tag_name"]))
 for asset in data["assets"]:
     name = asset.get("name") or ""
     url = asset.get("browser_download_url") or ""
     if not name or not url:
         continue
     print("\t".join(clean(value) for value in (name, url, asset.get("digest"))))
-'
+' "$1"
     fi
 }
 
-RELEASE_JSON="$(curl -fsSL --retry 3 "$API_URL")" || die "não foi possível consultar a última release pública."
-RELEASE_DATA="$(printf '%s' "$RELEASE_JSON" | parse_release)" || die "a resposta da release pública é inválida."
+encode_tag() {
+    if [ -n "$PHP_COMMAND" ]; then
+        "$PHP_COMMAND" -n -r 'echo rawurlencode($argv[1]);' -- "$1"
+    else
+        python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$1"
+    fi
+}
 
-assets=()
-urls=()
-digests=()
+fetch_release() {
+    local endpoint
+    if [ -n "$1" ]; then
+        endpoint="tags/$(encode_tag "$1")"
+    else
+        endpoint=latest
+    fi
+    curl -fsSL --retry 3 "$API_URL/$endpoint" | parse_releases assets
+}
 
-{
-    IFS= read -r RELEASE_TAG
-    while IFS=$'\t' read -r name url digest; do
-        case "${name,,}" in
-            ''|sha1sum|sha1sums|sha256sum|sha256sums|sha512sum|sha512sums|checksum|checksums|*.json|*.txt|*.md|*.sha1|*.sha256|*.sha512|*.sig|*.asc|*.zip|*.tar|*.gz|*.xz|*.zst)
-                continue
-                ;;
-        esac
-        assets+=("$name")
-        urls+=("$url")
-        digests+=("$digest")
+load_assets() {
+    local name url digest
+    assets=()
+    urls=()
+    digests=()
+    {
+        IFS= read -r RELEASE_TAG
+        while IFS=$'\t' read -r name url digest; do
+            case "${name,,}" in
+                ''|sha1sum|sha1sums|sha256sum|sha256sums|sha512sum|sha512sums|checksum|checksums|*.json|*.txt|*.md|*.sha1|*.sha256|*.sha512|*.sig|*.asc|*.zip|*.tar|*.gz|*.xz|*.zst)
+                    continue
+                    ;;
+            esac
+            assets+=("$name")
+            urls+=("$url")
+            digests+=("$digest")
+        done
+    } <<< "$1"
+}
+
+load_catalog() {
+    local latest_tag="$1" page=1 page_size=100 data count tag channel title
+    release_tags=()
+    release_labels=()
+    if [ -n "$latest_tag" ]; then
+        release_tags+=("$latest_tag")
+        release_labels+=("[Latest] $latest_tag")
+    fi
+    while true; do
+        data="$(curl -fsSL --retry 3 "$API_URL?per_page=$page_size&page=$page" | parse_releases catalog)" ||
+            die "não foi possível consultar a lista de releases públicas."
+        {
+            IFS= read -r count
+            while IFS=$'\t' read -r tag channel title; do
+                if [ "$tag" = "$latest_tag" ]; then
+                    continue
+                fi
+                if [ -z "$title" ]; then
+                    title="$tag"
+                elif [[ "$title" != *"$tag"* ]]; then
+                    title="$title ($tag)"
+                fi
+                release_tags+=("$tag")
+                release_labels+=("[$channel] $title")
+            done
+        } <<< "$data"
+        if [ "$count" -lt "$page_size" ]; then
+            break
+        fi
+        page=$((page + 1))
     done
-} <<< "$RELEASE_DATA"
-
-[ "${#assets[@]}" -gt 0 ] || die "a última release pública não possui arquivos instaláveis."
+    [ "${#release_tags[@]}" -gt 0 ] || die "nenhuma release pública tem arquivos disponíveis."
+}
 
 draw_menu() {
+    local title="$1" first="$2" last="$3" width="$4"
+    local i label
     printf '\033[2J\033[H'
     printf 'PCG729 - Instalar ou atualizar o PHP\n\n'
     printf 'Destino: %s\n' "$PHP_BIN"
@@ -126,20 +215,75 @@ draw_menu() {
     else
         printf 'Primeira instalação neste destino.\n'
     fi
-    if [ -n "$RELEASE_TAG" ]; then
-        printf 'Release: %s\n' "$RELEASE_TAG"
-    fi
+    printf '\n%s\n' "$title"
+    printf '↑/↓ para navegar, Enter para selecionar, Esc para voltar ou cancelar.\n\n'
 
-    printf '\nSelecione o executável com ↑/↓ e Enter.\n\n'
-
-    for i in "${!labels[@]}"; do
+    for ((i = first; i < last; i++)); do
+        label="${labels[$i]}"
+        if [ "${#label}" -gt "$width" ]; then
+            label="${label:0:width-1}…"
+        fi
         if [ "$i" -eq "$selected" ]; then
-            printf '  \033[1;36m> %s\033[0m\n' "${labels[$i]}"
+            printf '  \033[1;36m> %s\033[0m\n' "$label"
         else
-            printf '    %s\n' "${labels[$i]}"
+            printf '    %s\n' "$label"
+        fi
+    done
+    if [ "$last" -lt "${#labels[@]}" ] || [ "$first" -gt 0 ]; then
+        printf '\nOpções %s–%s de %s\n' "$((first + 1))" "$last" "${#labels[@]}"
+    fi
+}
+
+pick_menu() {
+    local title="$1"
+    shift
+    local labels=("$@") count="$#"
+    local rows columns visible=10 width=76 first last key rest
+    read -r rows columns < <(stty size <&3 2>/dev/null) || true
+    if [ "${rows:-0}" -gt 0 ]; then
+        visible=$((rows > 9 ? rows - 9 : 1))
+    fi
+    if [ "${columns:-0}" -gt 4 ]; then
+        width=$((columns - 4))
+    fi
+    while true; do
+        first=$((selected / visible * visible))
+        last=$((first + visible < count ? first + visible : count))
+        draw_menu "$title" "$first" "$last" "$width" >&3
+        IFS= read -rsn1 key <&3 || die "não foi possível ler a seleção do terminal."
+        if [ "$key" = $'\x1b' ]; then
+            IFS= read -rsn2 -t 0.15 rest <&3 || true
+            case "$rest" in
+                '[A') selected=$(( (selected + count - 1) % count )) ;;
+                '[B') selected=$(( (selected + 1) % count )) ;;
+                '') return 1 ;;
+            esac
+        elif [ -z "$key" ]; then
+            if [ "$selected" -eq "$((count - 1))" ]; then
+                return 1
+            fi
+            return 0
         fi
     done
 }
+
+close_menu() {
+    printf '\033[2J\033[H' >&3
+    exec 3>&-
+}
+
+cancel() {
+    close_menu
+    printf 'Cancelado.\n'
+    exit 0
+}
+
+if "$automatic" || [ -n "$requested_tag" ]; then
+    release_data="$(fetch_release "$requested_tag")" ||
+        die "não foi possível consultar a release ${requested_tag:-Latest}."
+    load_assets "$release_data"
+    [ "${#assets[@]}" -gt 0 ] || die "a release $RELEASE_TAG não possui arquivos instaláveis."
+fi
 
 selected=0
 if "$automatic"; then
@@ -163,27 +307,39 @@ if "$automatic"; then
     esac
 else
     { exec 3<>/dev/tty; } 2>/dev/null || die "o menu requer um terminal. Use --auto para executar sem terminal."
-    labels=("${assets[@]}" "Cancelar")
-    count="${#labels[@]}"
+    release_selected=0
+    if [ -z "$requested_tag" ]; then
+        latest_data="$(fetch_release "" 2>/dev/null)" || latest_data=""
+        latest_tag="${latest_data%%$'\n'*}"
+        load_catalog "$latest_tag"
+    fi
     while true; do
-        draw_menu >&3
-        IFS= read -rsn1 key <&3 || die "não foi possível ler a seleção do terminal."
-        if [ "$key" = $'\x1b' ]; then
-            IFS= read -rsn2 -t 0.15 rest <&3 || true
-            case "$rest" in
-                '[A') selected=$(( (selected + count - 1) % count )) ;;
-                '[B') selected=$(( (selected + 1) % count )) ;;
-            esac
-        elif [ -z "$key" ]; then
+        back="Cancelar"
+        if [ -z "$requested_tag" ]; then
+            selected="$release_selected"
+            pick_menu "Selecione uma release." "${release_labels[@]}" "Cancelar" || cancel
+            release_selected="$selected"
+            tag="${release_tags[$selected]}"
+            if [ "$tag" = "$latest_tag" ]; then
+                release_data="$latest_data"
+            else
+                release_data="$(fetch_release "$tag")" || die "não foi possível consultar a release $tag."
+            fi
+            load_assets "$release_data"
+            back="Voltar"
+        fi
+
+        title="Selecione o executável da release $RELEASE_TAG."
+        if [ "${#assets[@]}" -eq 0 ]; then
+            title="A release $RELEASE_TAG não possui arquivos instaláveis."
+        fi
+        selected=0
+        if pick_menu "$title" "${assets[@]}" "$back"; then
             break
         fi
+        [ -z "$requested_tag" ] || cancel
     done
-    printf '\033[2J\033[H' >&3
-    exec 3>&-
-    if [ "$selected" -eq "${#assets[@]}" ]; then
-        printf 'Cancelado.\n'
-        exit 0
-    fi
+    close_menu
 fi
 
 ASSET="${assets[$selected]}"

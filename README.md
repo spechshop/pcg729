@@ -40,7 +40,15 @@ curl -fsSL https://raw.githubusercontent.com/spechshop/pcg729/fix-files/bin/upda
 "$HOME/.local/bin/pcg729-php" -v
 ```
 
-Execute o script sem `--auto` para escolher a variante manualmente com as setas e Enter. O menu exibe os executáveis da última release estável. O modo automático exige o SHA-256 publicado pelo GitHub, verifica o arquivo antes de executá-lo e evita baixar novamente um binário já instalado com o mesmo checksum.
+Execute `bin/update-php` para escolher uma release do GitHub e depois o executável. O menu identifica a **Latest**, as versões estáveis anteriores e as pré-releases pelo título e pela tag. Use as setas e Enter para selecionar, ou Esc para voltar ou cancelar.
+
+Para instalar diretamente a pré-release de teste do `AcousticFingerprintDetector` em um caminho separado, use a tag:
+
+```bash
+bin/update-php --auto --tag acoustic-fingerprint-detector-test-20261205 --dest "$HOME/.local/bin/pcg729-php-acoustic-test"
+```
+
+O modo automático exige o SHA-256 publicado pelo GitHub, verifica o arquivo antes de executá-lo e evita baixar novamente um binário já instalado com o mesmo checksum.
 
 O instalador requer Linux, Bash, `curl` e GNU coreutils, além de Python 3 quando não há PHP disponível para ler os dados da release. Usa `sudo` se o diretório de destino exigir permissão de escrita.
 
