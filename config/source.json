@@ -49,6 +49,16 @@
       "path": "COPYRIGHT"
     }
   },
+  "libamd": {
+    "path": "libamd",
+    "type": "git",
+    "rev": "main",
+    "url": "https://github.com/spechshop/libamd.git",
+    "license": {
+      "type": "file",
+      "path": "amd-embedded/LICENSE"
+    }
+  },
   "opus": {
     "path": "php-src/ext/opus",
     "type": "git",

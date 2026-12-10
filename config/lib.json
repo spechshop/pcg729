@@ -41,6 +41,13 @@
       "gsm.h"
     ]
   },
+  "libamd-embedded": {
+    "source": "libamd",
+    "cpp-library": true,
+    "static-libs-linux": [
+      "libamd_embedded.a"
+    ]
+  },
   "libsoxr": {
     "source": "libsoxr",
     "static-libs-unix": [

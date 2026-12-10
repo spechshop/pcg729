@@ -54,7 +54,8 @@ O instalador requer Linux, Bash, `curl` e GNU coreutils, além de Python 3 quand
 
 ## Exemplo de compilação
 
-Para compilar um PHP com a extensão `bcg729` e suporte a ZTS:
+Para compilar o PHP CLI estático com musl, bcg729, psampler, AMD, Opus e Swoole
+no Linux x86-64:
 
 ```bash
 git clone https://github.com/spechshop/pcg729
@@ -63,11 +64,19 @@ bin/setup-runtime
 bin/php bin/composer install
 bin/php bin/spc download -A --shallow-clone --debug
 bin/php bin/spc doctor --auto-fix
-bin/php bin/spc build --build-cli "bcg729,psampler" --enable-zts --debug
-buildroot/bin/php -v
+bin/spc build --build-cli 'bcg729,psampler,opus,swoole,sockets,filter,standard' --enable-zts --no-strip
+buildroot/bin/php --ri psampler
 ```
 
 O `-A` baixa todas as fontes. As fontes do GitHub usam URLs públicas de versões fixas em `config/source.json`, sem depender da API de releases e tags.
+
+`bin/spc download libamd` baixa o código e o pacote AMD aprovado do repositório
+independente `spechshop/libamd`. O SPC usa essa fonte para preparar `libamd_embedded.a`. A fonte
+`libamd` fica fora da árvore que o `make clean` do PHP limpa.
+O build requer Python 3, `patch` e as ferramentas C/C++.
+O PHP final já contém os pesos e bancos fonéticos. Se a branch do psampler
+mudar, atualize a cópia em `downloads/psampler` e use uma árvore de fontes
+limpa antes de recompilar.
 
 O `bin/setup-runtime` instala o PHP para o sistema e a arquitetura atuais em `bin/php`. Ao executar `bin/spc` diretamente, o PHP vem do `PATH`.
 

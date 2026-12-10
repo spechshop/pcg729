@@ -23,7 +23,10 @@
     "type": "external",
     "source": "psampler",
     "arg-type": "custom",
-    "unix-only": true
+    "unix-only": true,
+    "lib-depends-linux": [
+      "libamd-embedded"
+    ]
   },
   "opus": {
     "support": {

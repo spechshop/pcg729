@@ -8,9 +8,33 @@ bin/php bin/spc build --build-cli "psampler" --enable-zts --with-suggested-libs 
 
 rm -rf buildroot
 rm -rf source
+
+
+
+
+
+
 rm -rf source/php-src/ext/opus
 rm -rf source/libopus
 rm -rf source/libsoxr
+
+
+
+cd /home/lotus/CLionProjects/pcg729
+rm -rf buildroot
+rm -rf source
+bin/spc del-download psampler
+bin/spc del-download libamd
+bin/spc download psampler
+bin/spc download libamd
+bin/spc build --build-cli "bcg729,psampler,opus,swoole,sockets,filter,standard" --enable-zts --no-strip --debug
+
+
+
+
+
+
+
 
 
 rm -rf source/php-src/ext/bcg729 &&

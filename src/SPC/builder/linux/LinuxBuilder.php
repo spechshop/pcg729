@@ -332,11 +332,20 @@ class LinuxBuilder extends UnixBuilderBase
 
     private function getMakeExtraVars(): array
     {
-        return [
+        $vars = [
             'EXTRA_CFLAGS' => getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_CFLAGS'),
             'EXTRA_LIBS' => getenv('SPC_EXTRA_LIBS') . ' ' . getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LIBS'),
             'EXTRA_LDFLAGS_PROGRAM' => getenv('SPC_CMD_VAR_PHP_MAKE_EXTRA_LDFLAGS_PROGRAM'),
         ];
+        $amd = $this->getLib(library\libamd_embedded::NAME);
+        if ($amd instanceof library\libamd_embedded) {
+            // The psampler buildspc.sh also supplies its in-tree archive on older SPC checkouts.
+            $inTreeArchive = SOURCE_PATH . '/php-src/ext/psampler/.amd-embedded-build/libamd_embedded.a';
+            $vars['EXTRA_LIBS'] = trim(str_replace(' ' . $inTreeArchive . ' ', ' ', ' ' . $vars['EXTRA_LIBS'] . ' '))
+                . ' -lm -pthread';
+            $vars['PSAMPLER_AMD_ARCHIVE'] = $amd->getArchivePath();
+        }
+        return $vars;
     }
 
     /**
