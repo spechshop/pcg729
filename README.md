@@ -52,6 +52,26 @@ O modo automático exige o SHA-256 publicado pelo GitHub, verifica o arquivo ant
 
 O instalador requer Linux, Bash, `curl` e GNU coreutils, além de Python 3 quando não há PHP disponível para ler os dados da release. Usa `sudo` se o diretório de destino exigir permissão de escrita.
 
+### Pré-release do PHP com AMD nativo
+
+O build experimental inclui PHP 8.5.12 CLI ZTS estático com musl, Swoole
+6.3.0RC1 e psampler 0.8.0. Requer Linux x86-64 com AVX2 e FMA. O AMD usa
+o perfil congelado `53762aede5c8`, com pesos e bancos fonéticos embutidos
+no executável e carregados direto da memória.
+[Pré-release e SHA-256](https://github.com/spechshop/pcg729/releases/tag/amd-native-musl-test-20261210)
+
+Instale pela tag usando um caminho separado para o PHP experimental.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/spechshop/pcg729/fix-files/bin/update-php | bash -s -- \
+  --auto --tag amd-native-musl-test-20261210 --dest "$HOME/.local/bin/pcg729-php-amd-test"
+"$HOME/.local/bin/pcg729-php-amd-test" -n --ri psampler
+```
+
+A saída exibe `Native AMD (experimental) => 53762aede5c8 (ABI C v1)` e
+`Native AMD assets => embedded (memory)`.
+[API PHP do AMD](https://github.com/berzersks/psampler/blob/master/README.md#uso-em-php)
+
 ## Exemplo de compilação
 
 Para compilar o PHP CLI estático com musl, bcg729, psampler, AMD, Opus e Swoole
